@@ -41,11 +41,13 @@ class ShopeeShopClient:
         data = self._get("/api/v2/product/get_category", {"language": language})
         return data.get("response", {}).get("category_list", [])
 
-    def sync_categories(self, country_code: str, language: str = "en") -> int:
+    def sync_categories(self, country: str, language: str = "en") -> int:
         """Fetch categories and upsert into the categories table (source='openapi').
 
         Intended to run on a weekly cadence (e.g. via cron calling this module's
-        __main__ block, or scheduling this function directly).
+        __main__ block, or scheduling this function directly). Only meaningful for
+        countries whose config has use_official_category_api=true (this API is
+        shop-scoped, so it only sees the seller account's own market).
         """
         categories = self.fetch_categories(language=language)
         conn = get_connection()
@@ -54,17 +56,17 @@ class ShopeeShopClient:
                 for cat in categories:
                     conn.execute(
                         """
-                        INSERT INTO categories (country_code, category_id, category_name, parent_category_id, source, updated_at)
+                        INSERT INTO categories (category_id, country, category_name, parent_id, source, updated_at)
                         VALUES (?, ?, ?, ?, 'openapi', datetime('now'))
-                        ON CONFLICT (country_code, category_id) DO UPDATE SET
+                        ON CONFLICT (category_id, country) DO UPDATE SET
                             category_name = excluded.category_name,
-                            parent_category_id = excluded.parent_category_id,
+                            parent_id = excluded.parent_id,
                             source = 'openapi',
                             updated_at = datetime('now')
                         """,
                         (
-                            country_code,
                             cat["category_id"],
+                            country,
                             cat.get("display_category_name") or cat.get("original_category_name"),
                             cat.get("parent_category_id") or None,
                         ),
@@ -72,7 +74,7 @@ class ShopeeShopClient:
         finally:
             conn.close()
 
-        logger.info("Synced %d categories for %s (source=openapi)", len(categories), country_code)
+        logger.info("Synced %d categories for %s (source=openapi)", len(categories), country)
         return len(categories)
 
     def fetch_sales_performance(self, *args, **kwargs):

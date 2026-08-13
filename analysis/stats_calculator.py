@@ -1,8 +1,8 @@
 """Turn a list of raw competitor listings into the aggregate stats the Gate Agent judges on.
 
 calculate_stats() returns a dict whose keys match the market_research table's
-columns 1:1 (db/schema.sql), aside from keyword/country_code/collected_at which
-main.py attaches when it persists the row.
+columns 1:1 (db/schema.sql), aside from product_id/country/keyword/collected_at
+which main.py attaches when it persists the row.
 """
 import logging
 from typing import Dict, List, Optional
@@ -33,10 +33,10 @@ def _axis_score(value: float, low_max: float, high_min: float) -> int:
     return 1
 
 
-def classify_competition_level(sample_size: int, avg_review_count: Optional[float]) -> str:
+def classify_competition_level(competitor_count: int, avg_review_count: Optional[float]) -> str:
     """Weighted combination of listing count and avg review count -> LOW/MID/HIGH."""
     score = _axis_score(
-        sample_size, COMPETITION_THRESHOLDS["count_low_max"], COMPETITION_THRESHOLDS["count_high_min"]
+        competitor_count, COMPETITION_THRESHOLDS["count_low_max"], COMPETITION_THRESHOLDS["count_high_min"]
     )
     score += _axis_score(
         avg_review_count or 0, COMPETITION_THRESHOLDS["review_low_max"], COMPETITION_THRESHOLDS["review_high_min"]
@@ -63,13 +63,13 @@ def calculate_stats(results: List[Dict], my_target_price: float) -> Dict:
         "avg_review_count": avg_review_count,
         "avg_rating": _avg([r.get("rating") for r in results]),
         "price_position_pct": ((my_target_price - avg_price) / avg_price * 100) if avg_price else None,
-        "sample_size": len(results),
+        "competitor_count": len(results),
     }
-    stats["competition_level"] = classify_competition_level(stats["sample_size"], avg_review_count)
+    stats["competition_level"] = classify_competition_level(stats["competitor_count"], avg_review_count)
 
     logger.info(
-        "Stats: sample_size=%d avg_price=%s price_position_pct=%s competition_level=%s",
-        stats["sample_size"], stats["avg_price"], stats["price_position_pct"], stats["competition_level"],
+        "Stats: competitor_count=%d avg_price=%s price_position_pct=%s competition_level=%s",
+        stats["competitor_count"], stats["avg_price"], stats["price_position_pct"], stats["competition_level"],
     )
     return stats
 

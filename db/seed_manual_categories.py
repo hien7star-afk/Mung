@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 DEFAULT_MAPPING_PATH = Path(__file__).resolve().parent.parent / "data" / "vn_categories_manual.json"
 
 
-def seed_manual_categories(country_code: str, mapping_path: Path = DEFAULT_MAPPING_PATH) -> int:
+def seed_manual_categories(country: str, mapping_path: Path = DEFAULT_MAPPING_PATH) -> int:
     with open(mapping_path, "r", encoding="utf-8") as f:
         entries = json.load(f)
 
@@ -29,20 +29,20 @@ def seed_manual_categories(country_code: str, mapping_path: Path = DEFAULT_MAPPI
             for entry in entries:
                 conn.execute(
                     """
-                    INSERT INTO categories (country_code, category_id, category_name, parent_category_id, source, updated_at)
+                    INSERT INTO categories (category_id, country, category_name, parent_id, source, updated_at)
                     VALUES (?, ?, ?, ?, 'manual', datetime('now'))
-                    ON CONFLICT (country_code, category_id) DO UPDATE SET
+                    ON CONFLICT (category_id, country) DO UPDATE SET
                         category_name = excluded.category_name,
-                        parent_category_id = excluded.parent_category_id,
+                        parent_id = excluded.parent_id,
                         source = 'manual',
                         updated_at = datetime('now')
                     """,
-                    (country_code, entry["category_id"], entry["category_name"], entry.get("parent_category_id")),
+                    (entry["category_id"], country, entry["category_name"], entry.get("parent_id")),
                 )
     finally:
         conn.close()
 
-    logger.info("Seeded %d manual categories for %s from %s", len(entries), country_code, mapping_path)
+    logger.info("Seeded %d manual categories for %s from %s", len(entries), country, mapping_path)
     return len(entries)
 
 
