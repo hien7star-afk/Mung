@@ -1,0 +1,15 @@
+{
+  "country_code": "SG",
+  "shopee_domain": "https://shopee.sg",
+  "language": "en",
+  "currency": "SGD",
+  "search_api_path": "/api/v4/search/search_items",
+  "search_limit": 40,
+  "price_divisor": 100000,
+  "request_delay_sec": 2.0,
+  "max_retries": 3,
+  "retry_backoff_sec": 3.0,
+  "timeout_sec": 10,
+  "category_source": "openapi",
+  "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+}

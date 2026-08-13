@@ -1,0 +1,6 @@
+.env
+data/*.db
+data/token_store.json
+__pycache__/
+*.pyc
+.venv/
