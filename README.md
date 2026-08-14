@@ -7,9 +7,10 @@ DB(`market_research`)에 저장한다. 이후 판정 Gate Agent가 이 데이터
 모든 국가별 동작은 `config/<country>.json` 값으로 결정된다. 태국·말레이시아 확장 시
 `config/th.json`, `config/my.json`만 추가하면 된다.
 
-이 저장소는 프로젝트 시작 시점에 비어 있었으므로, 재사용할 기존 도매매/도매꾹 크롤링
-유틸리티는 없었다. `collectors/common.py`가 그 공통 베이스(요청 헤더, 재시도/백오프)로,
-이후 도매매/도매꾹 크롤러가 추가되면 이 모듈과 통합을 검토할 것.
+도매매/도매꾹 소싱 크롤러는 로컬에서 별도로 돌아가는 프로그램이라 이 저장소에는 없다.
+그 결과물(.xlsx 소싱 export)을 `db/import_sourcing_results.py`로 읽어
+`products` 테이블에 적재하는 것이 이 저장소 쪽의 연동 지점이다. `collectors/common.py`는
+이 저장소 자체의 크롤링(경쟁사 검색) 공통 베이스(요청 헤더, 재시도/백오프)다.
 
 ## 데이터 소스 이원화
 
@@ -31,6 +32,7 @@ db/
   init_db.py               # SQLite 연결 + 스키마 초기화 (재실행 안전)
   seed_manual_categories.py  # VN처럼 셀러 계정이 없는 국가의 수동 카테고리 입력
   seed_sample_products.py    # main.py 오케스트레이션 로컬 테스트용 샘플 상품 시딩
+  import_sourcing_results.py  # 도매매/도매꾹 소싱 크롤러의 .xlsx export -> products 테이블 적재
 shopee_openapi/
   auth.py                  # HMAC-SHA256 서명, access/refresh token 자동 갱신
   shop_client.py             # 카테고리 조회 -> categories upsert (source='openapi')
@@ -59,11 +61,36 @@ python3 db/init_db.py  # DB 초기화 (DB_PATH, 기본값 data/shopee_research.d
 
 ## products 테이블 (입력 계약)
 
-`main.py`는 도매매/도매꾹 수집 Agent가 채워 넣은 `products` 테이블에서
-`status='COLLECTED'` 행을 읽어 국가별 리서치를 수행하고, 완료되면
-`status='RESEARCH_COMPLETE'`로 갱신한다. 이 저장소 자체는 `products`를
-채우지 않는다 — 실제 upstream 파이프라인이 없는 로컬 테스트 환경에서는
-`python3 -m db.seed_sample_products`로 더미 행을 넣어 `main.py`를 검증한다.
+`main.py`는 `products` 테이블에서 `status='COLLECTED'` 행을 읽어 국가별
+리서치를 수행하고, 완료되면 `status='RESEARCH_COMPLETE'`로 갱신한다.
+
+`products`를 채우는 두 가지 경로:
+
+- **실제 소싱 데이터**: 로컬 도매매/도매꾹 크롤러가 만든 `.xlsx` export를
+  `python3 -m db.import_sourcing_results <path.xlsx>`로 임포트한다. 크롤러
+  export의 필수 컬럼은 `검색키워드`, `마켓`, `상품번호`, `단가(원)`, `배송비(원)`.
+  `product_id`는 `{마켓}-{상품번호}`, `keyword`는 `검색키워드`를 그대로 쓴다.
+- **로컬 테스트용 더미 데이터**: 실제 export가 없을 때는
+  `python3 -m db.seed_sample_products`로 더미 행을 넣어 `main.py`를 검증한다.
+
+### KRW 원가 -> 국가별 목표 판매가 변환
+
+소싱 데이터는 KRW 원가(단가+배송비)만 있고 국가별 통화가 아니므로,
+`products.target_price_krw` 하나만 저장한다:
+
+```
+target_price_krw = (단가(원) + 배송비(원)) / (1 - MARGIN_PCT)   # MARGIN_PCT=0.30, db/import_sourcing_results.py
+```
+
+`main.py`가 국가별로 리서치할 때마다 그 국가의 `config/<country>.json`의
+`exchange_rate_to_krw`로 로컬 통화로 환산해서 `calculate_stats()`에 넘긴다:
+
+```
+local_target_price = target_price_krw / config["exchange_rate_to_krw"]
+```
+
+`MARGIN_PCT`는 `db/import_sourcing_results.py`에 상수로 분리되어 있어 로직을
+건드리지 않고 튜닝 가능하다.
 
 ## 사용법
 
@@ -79,7 +106,10 @@ python3 -m collectors.search_collector sg "phone case"
 python3 -m collectors.product_collector sg <shop_id> <item_id>
 python3 -m analysis.stats_calculator
 
-# 로컬 테스트용 샘플 상품 시딩 (status=COLLECTED)
+# 도매매/도매꾹 소싱 export(.xlsx) -> products 테이블 적재 (status=COLLECTED)
+python3 -m db.import_sourcing_results ~/Downloads/domeggook_result_20260812.xlsx
+
+# 로컬 테스트용 샘플 상품 시딩 (status=COLLECTED, 실제 export 없을 때)
 python3 -m db.seed_sample_products
 
 # 전체 오케스트레이션: COLLECTED 상품 x 전체 국가 config -> 수집 -> 통계 -> DB 저장 -> RESEARCH_COMPLETE
@@ -88,7 +118,9 @@ python3 main.py
 
 ## DB 스키마
 
-- `products`: 도매매/도매꾹 Agent가 채우는 입력 테이블. `status`가 `COLLECTED`인 행만 리서치 대상.
+- `products`: `db/import_sourcing_results.py`(또는 로컬 테스트용 `seed_sample_products.py`)가 채우는
+  입력 테이블. `status`가 `COLLECTED`인 행만 리서치 대상. `target_price_krw`는 KRW 단일 통화로 저장되고,
+  `main.py`가 국가별로 `exchange_rate_to_krw`를 적용해 로컬 통화로 환산한다.
 - `categories`: 국가별 카테고리 트리. `source`가 `openapi`(SG, 셀러 API)이거나
   `manual`(VN, 수동 입력)인지 구분.
 - `search_results`: 크롤링으로 수집한 개별 경쟁상품 원시 데이터 (감사/재계산용).

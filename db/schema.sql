@@ -3,18 +3,22 @@
 -- every table keeps SG/VN/future-country data in the same tables without code
 -- duplication or per-country tables.
 
--- Upstream input: product candidates already collected from 도매매/도매꾹.
--- This repo does not populate this table (a separate collection agent does);
--- it only reads rows with status='COLLECTED' and flips them to
--- 'RESEARCH_COMPLETE' once every configured country has been researched
--- (see main.py). db/seed_sample_products.py inserts throwaway rows for local
--- testing when no real upstream table exists yet.
+-- Upstream input: product candidates collected from 도매매/도매꾹 by a local
+-- sourcing crawler (its .xlsx export is loaded via db/import_sourcing_results.py).
+-- This repo does not run that crawler; it only reads rows with status='COLLECTED'
+-- and flips them to 'RESEARCH_COMPLETE' once every configured country has been
+-- researched (see main.py). db/seed_sample_products.py inserts throwaway rows
+-- for local testing when no real sourcing export is at hand.
+--
+-- target_price_krw is a single KRW figure (not per-country) because the
+-- sourcing data is KRW-denominated; main.py converts it to each country's
+-- local currency at research time via that country's config exchange_rate_to_krw.
 CREATE TABLE IF NOT EXISTS products (
-    product_id   TEXT PRIMARY KEY,
-    keyword      TEXT NOT NULL,       -- search keyword to use against Shopee
-    target_price REAL NOT NULL,       -- planned selling price, in the target country's currency
-    status       TEXT NOT NULL DEFAULT 'COLLECTED',  -- COLLECTED / RESEARCH_COMPLETE
-    updated_at   TEXT NOT NULL DEFAULT (datetime('now'))
+    product_id       TEXT PRIMARY KEY,
+    keyword          TEXT NOT NULL,       -- search keyword to use against Shopee
+    target_price_krw REAL NOT NULL,       -- planned selling price, in KRW
+    status           TEXT NOT NULL DEFAULT 'COLLECTED',  -- COLLECTED / RESEARCH_COMPLETE
+    updated_at       TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
 CREATE INDEX IF NOT EXISTS idx_products_status ON products (status);

@@ -41,9 +41,9 @@ def load_country_configs() -> Dict[str, dict]:
 
 def load_collected_products(conn: sqlite3.Connection) -> List[Dict]:
     rows = conn.execute(
-        "SELECT product_id, keyword, target_price FROM products WHERE status = 'COLLECTED'"
+        "SELECT product_id, keyword, target_price_krw FROM products WHERE status = 'COLLECTED'"
     ).fetchall()
-    return [{"product_id": r[0], "keyword": r[1], "target_price": r[2]} for r in rows]
+    return [{"product_id": r[0], "keyword": r[1], "target_price_krw": r[2]} for r in rows]
 
 
 def save_search_results(conn: sqlite3.Connection, product_id: str, keyword: str, country: str, results: List[Dict]) -> None:
@@ -94,7 +94,7 @@ def mark_research_complete(conn: sqlite3.Connection, product_id: str) -> None:
 
 def research_product(conn: sqlite3.Connection, product: Dict, configs: Dict[str, dict]) -> None:
     """Research one product across every configured country and persist the results."""
-    product_id, keyword, target_price = product["product_id"], product["keyword"], product["target_price"]
+    product_id, keyword, target_price_krw = product["product_id"], product["keyword"], product["target_price_krw"]
 
     for country, config in configs.items():
         results = collect_search_results(keyword, config)
@@ -104,7 +104,10 @@ def research_product(conn: sqlite3.Connection, product: Dict, configs: Dict[str,
 
         save_search_results(conn, product_id, keyword, country, results)
 
-        stats = calculate_stats(results, target_price)
+        # Sourcing data is KRW-only; convert to this country's currency for the
+        # apples-to-apples comparison against locally-priced competitor listings.
+        local_target_price = target_price_krw / config["exchange_rate_to_krw"]
+        stats = calculate_stats(results, local_target_price)
         research_id = save_market_research(conn, product_id, keyword, country, stats)
 
         logger.info(

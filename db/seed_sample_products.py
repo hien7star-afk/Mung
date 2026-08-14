@@ -17,8 +17,8 @@ from db.init_db import get_connection, init_db  # noqa: E402
 logger = logging.getLogger(__name__)
 
 SAMPLE_PRODUCTS = [
-    {"product_id": "sample-001", "keyword": "phone case", "target_price": 9.99},
-    {"product_id": "sample-002", "keyword": "ốp điện thoại", "target_price": 50000},
+    {"product_id": "sample-001", "keyword": "phone case", "target_price_krw": 14286},
+    {"product_id": "sample-002", "keyword": "ốp điện thoại", "target_price_krw": 14286},
 ]
 
 
@@ -29,15 +29,15 @@ def seed_sample_products() -> int:
             for p in SAMPLE_PRODUCTS:
                 conn.execute(
                     """
-                    INSERT INTO products (product_id, keyword, target_price, status)
+                    INSERT INTO products (product_id, keyword, target_price_krw, status)
                     VALUES (?, ?, ?, 'COLLECTED')
                     ON CONFLICT (product_id) DO UPDATE SET
                         keyword = excluded.keyword,
-                        target_price = excluded.target_price,
+                        target_price_krw = excluded.target_price_krw,
                         status = 'COLLECTED',
                         updated_at = datetime('now')
                     """,
-                    (p["product_id"], p["keyword"], p["target_price"]),
+                    (p["product_id"], p["keyword"], p["target_price_krw"]),
                 )
     finally:
         conn.close()
