@@ -1,8 +1,11 @@
 {
-  "country_code": "VN",
-  "shopee_domain": "https://shopee.vn",
-  "language": "vi",
+  "country": "VN",
   "currency": "VND",
+  "shopee_domain": "shopee.vn",
+  "language": "vi",
+  "use_official_category_api": false,
+  "exchange_rate_to_krw": 0.043,
+
   "search_api_path": "/api/v4/search/search_items",
   "search_limit": 40,
   "price_divisor": 100000,
@@ -10,6 +13,5 @@
   "max_retries": 3,
   "retry_backoff_sec": 3.0,
   "timeout_sec": 10,
-  "category_source": "manual",
   "user_agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 }

@@ -31,7 +31,7 @@ def collect_search_results(keyword: str, config: dict) -> list[dict]:
     Returns a list of dicts with keys: name, price, sales_est, review_count,
     rating, seller_location. Returns [] if the request ultimately fails.
     """
-    url = f"{config['shopee_domain']}{config['search_api_path']}"
+    url = f"https://{config['shopee_domain']}{config['search_api_path']}"
     params = {
         "by": "relevancy",
         "keyword": keyword,
@@ -45,7 +45,7 @@ def collect_search_results(keyword: str, config: dict) -> list[dict]:
 
     data = request_with_retry(url, config, params=params)
     if not data:
-        logger.error("No data returned for keyword '%s' in %s", keyword, config.get("country_code"))
+        logger.error("No data returned for keyword '%s' in %s", keyword, config.get("country"))
         return []
 
     price_divisor = config.get("price_divisor", 100000)
@@ -53,7 +53,7 @@ def collect_search_results(keyword: str, config: dict) -> list[dict]:
     for entry in data.get("items", []):
         item = _extract_item(entry)
         if item is None:
-            logger.warning("Skipping malformed item for keyword '%s' in %s", keyword, config.get("country_code"))
+            logger.warning("Skipping malformed item for keyword '%s' in %s", keyword, config.get("country"))
             continue
 
         raw_price = item.get("price")
@@ -69,7 +69,7 @@ def collect_search_results(keyword: str, config: dict) -> list[dict]:
             "seller_location": item.get("shop_location"),
         })
 
-    logger.info("Collected %d results for '%s' in %s", len(results), keyword, config.get("country_code"))
+    logger.info("Collected %d results for '%s' in %s", len(results), keyword, config.get("country"))
     return results
 
 
@@ -86,6 +86,6 @@ if __name__ == "__main__":
         test_config = json.load(f)
 
     found = collect_search_results(test_keyword, test_config)
-    print(f"{len(found)} results for '{test_keyword}' in {test_config['country_code']}")
+    print(f"{len(found)} results for '{test_keyword}' in {test_config['country']}")
     for r in found[:5]:
         print(r)
